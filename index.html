@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Borrowing other people's EEG to decode a new person</title>
+<meta name="claude:search" content="A research write-up on decoding images from EEG for a new person, using 20 people from the Alljoined dataset. It compares a decoder trained on the new person alone, one trained on other people, and one that aligns other people to the new person, with line charts, a scatter of people and tables.">
+<meta name="description" content="Selin Mutlu's working notes: how many minutes of EEG a decoder needs from a new person, and how much of it other people's recordings can replace. 20 people from Alljoined-1.6M.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Raleway:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body, {delimiters: [{left: '\\[', right: '\\]', display: true}, {left: '\\(', right: '\\)', display: false}]})"></script>
+<style>
+
+:root {
+  --bg: #ffffff;
+  --fg: #1b1a19;
+  --muted: #57534e;
+  --faint: #9c978f;
+  --line: #d9d6d0;
+  --grid: #ecebe7;
+  --link: #1d4fa0;
+  --pre: #2160c4;
+  --pre-soft: #e3ecf9;
+  --rand: #cc3a2f;
+  --std: #1b1a19;
+  --trace: #2a2826;
+  --font-text: "Raleway", "Helvetica Neue", Arial, sans-serif;
+  --font-fig: "Raleway", "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161616; --fg: #e8e6e3; --muted: #aaa69f; --faint: #6e6a64; --line: #34322f; --grid: #262523;
+    --link: #8ab4f8; --pre: #4a86e0; --pre-soft: #1c2a3f; --rand: #e0604f; --std: #e8e6e3; --trace: #cfccc7;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #161616; --fg: #e8e6e3; --muted: #aaa69f; --faint: #6e6a64; --line: #34322f; --grid: #262523;
+  --link: #8ab4f8; --pre: #4a86e0; --pre-soft: #1c2a3f; --rand: #e0604f; --std: #e8e6e3; --trace: #cfccc7;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-text);
+  font-size: 17px; line-height: 1.7; font-variant-numeric: lining-nums;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.page { max-width: 42rem; margin: 0 auto; padding-block: 56px 40px; }
+a { color: var(--link); text-underline-offset: 2px; }
+a:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+header h1 { font-size: 2rem; line-height: 1.2; font-weight: 700; margin: 0 0 12px; text-wrap: balance; }
+header p { margin: 0; color: var(--muted); }
+header .sub { font-size: 1.15rem; color: var(--fg); margin: -4px 0 14px; }
+header .links { margin-top: 10px; font-size: 16px; }
+header .links a + a::before { content: "/"; color: var(--faint); margin: 0 8px; display: inline-block; }
+
+h2 { font-size: 1.35rem; font-weight: 700; margin: 48px 0 10px; text-wrap: balance; }
+h3 { font-size: 1.05rem; font-weight: 600; font-style: italic; margin: 30px 0 6px; }
+p { margin: 0 0 14px; }
+ul, ol { padding-left: 24px; margin: 0 0 14px; }
+li { margin-bottom: 6px; }
+.abstract { margin-top: 28px; }
+.abstract b { font-weight: 600; }
+
+figure { margin: 26px 0 26px; }
+figcaption { font-size: 15px; line-height: 1.5; color: var(--muted); margin-top: 8px; }
+figcaption b { color: var(--fg); font-weight: 600; }
+.chart { width: 100%; overflow-x: auto; }
+.chart svg { display: block; width: 100%; height: auto; min-width: 300px; }
+.chart.w svg { min-width: 560px; }
+canvas#eeg { display: block; width: 100%; height: 420px; }
+@media (max-width: 600px) { canvas#eeg { height: 380px; } }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; }
+@media (max-width: 640px) { .two { grid-template-columns: 1fr; } }
+.two > * { min-width: 0; }
+.side { display: grid; grid-template-columns: 15rem 1fr; gap: 20px; align-items: start; }
+@media (max-width: 640px) { .side { grid-template-columns: 1fr; } .side .chart { max-width: 18rem; } }
+.side > * { min-width: 0; }
+#headmap svg { min-width: 0; color: var(--fg); }
+#headmap svg text { fill: var(--fg); font-size: 8px; }
+
+svg text { font-family: var(--font-fig); fill: var(--muted); font-variant-numeric: lining-nums; }
+
+.tbl { overflow-x: auto; margin: 18px 0 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 15.5px; min-width: 480px; font-variant-numeric: tabular-nums lining-nums; }
+caption { caption-side: top; text-align: left; font-size: 15px; color: var(--muted); padding-bottom: 6px; }
+caption b { color: var(--fg); font-weight: 600; }
+th, td { text-align: left; padding: 6px 10px 6px 0; vertical-align: top; }
+thead th { border-top: 1.5px solid var(--fg); border-bottom: 1px solid var(--fg); font-weight: 600; }
+tbody tr:last-child td { border-bottom: 1.5px solid var(--fg); }
+td.r, th.r { text-align: right; }
+
+.refs { font-size: 15.5px; }
+.refs li { margin-bottom: 8px; }
+footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 15px; color: var(--muted); }
+
+.tip {
+  position: fixed; pointer-events: none; z-index: 30; background: var(--bg); color: var(--fg);
+  border: 1px solid var(--line); padding: 5px 8px; font: 13px/1.4 var(--font-fig);
+  max-width: 240px; opacity: 0;
+}
+.tip.on { opacity: 1; }
+.toc { margin: 28px 0 8px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 15.5px; }
+.toc .toc-h { font-weight: 600; margin: 0 0 6px; }
+.toc ol { list-style: none; padding: 0; margin: 0; }
+.toc ol ol { padding-left: 18px; margin: 2px 0 4px; }
+.toc li { margin: 2px 0; }
+.toc a { text-decoration: none; }
+.toc a:hover { text-decoration: underline; }
+h2[id], h3[id] { scroll-margin-top: 16px; }
+
+:root { --own: var(--std); --oth: var(--rand); --aln: var(--pre); }
+.katex-display { margin: 14px 0 18px; overflow-x: auto; overflow-y: hidden; }
+.v { background: #fff3b0; color: #1b1a19; padding: 0 3px; border-radius: 2px; }
+.draftnote, .todo { background: #fff3b0; color: #1b1a19; padding: 10px 14px; font-size: 15px; border-radius: 3px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--muted); margin: 0 0 6px; }
+.legend span::before { content: ""; display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; background: var(--c); }
+</style>
+</head>
+<body>
+
+<div class="page">
+<header>
+  <h1>Borrowing other people's EEG to decode a new person</h1>
+  <p class="sub">Decoding seen images in 20 people, with and without other people's recordings</p>
+  <p>Selin Mutlu, Duke University</p>
+  <p>Working notes, last updated December 2026</p>
+  <p class="links"><a href="https://github.com/selinmutlu06/eeg-new-person-decoding" target="_blank" rel="noopener noreferrer">Code</a><a href="https://arxiv.org/abs/2508.18571" target="_blank" rel="noopener noreferrer">Alljoined-1.6M paper</a><a href="https://github.com/sccn/EEGDash" target="_blank" rel="noopener noreferrer">EEGDash</a><a href="https://selinmutlu.com" target="_blank" rel="noopener noreferrer">selinmutlu.com</a></p>
+</header>
+
+<main>
+
+<figure>
+  <div class="legend"><span style="--c: var(--own)">new person's own data</span><span style="--c: var(--oth)">plus the other 19 people</span><span style="--c: var(--aln)">plus the other 19, aligned</span></div>
+  <div class="chart w" id="curve"></div>
+  <figcaption><b>Figure 1.</b> Top-5 accuracy for picking the seen picture out of 200, against minutes of labeled EEG from the new person (log scale). Each point is the mean of 20 people, each averaged over 3 random sets of pictures, with a band of ±1 standard error across people. The dotted line is the decoder trained only on the other 19 people. The dashed line is a decoder trained on the new person's full training set of 16,540 pictures, about 3.7 hours of viewing. Chance is 2.5%.</figcaption>
+</figure>
+
+<p class="abstract">I wanted to know how many minutes of EEG a decoder needs from a new person before it can tell which picture they are looking at, and how much of that recording other people's data can stand in for. I used the 20 people in Alljoined-1.6M, who each watched 16,540 everyday-object photos on a 32-channel consumer headset, and trained a ridge decoder that maps half a second of EEG onto the picture's CLIP embedding. With no data at all from the new person, a decoder trained on the other 19 ranked the right picture in its top five out of 200 12.4% of the time, against 2.5% by chance. A decoder trained only on the new person needed about 21 minutes of their recording to do as well, and their full training set reached 18.6%.</p>
+<p>Other people's data helps most after it has been mapped onto the new person's EEG with a small, regularized linear map. The benefit of that alignment grows with the new person's data, from +0.2 points at 1 minute to +4.5 at 120 minutes, while the same data without alignment barely helps once the new person has recorded a few minutes of their own. At two hours the aligned decoder reached 97% of the full-set decoder. The part of the visual response that people share is worth roughly 21 minutes of a new person's recording. Past that point the gains come from what is specific to each person, which only their own data can teach, and aligning the borrowed data helps it adapt to them.</p>
+
+<nav class="toc" aria-label="Contents"><p class="toc-h">Contents</p><ol><li><a href="#motivation">1. Motivation</a></li><li><a href="#data">2. Data and method</a></li><li><a href="#results">3. Results</a><ol><li><a href="#exchange">3.1 Other people's data is worth about 21 minutes of a new person's own</a></li><li><a href="#alignment">3.2 Alignment matters more as the new person's data grows</a></li><li><a href="#ceiling">3.3 Two hours with alignment comes close to the full set</a></li><li><a href="#people">3.4 People differ far more than decoders do</a></li><li><a href="#ridge">3.5 Choosing the ridge setting on training data only</a></li></ol></li><li><a href="#next">4. Next steps</a></li><li><a href="#limitations">5. Limitations</a></li><li><a href="#references">References</a></li></ol></nav>
+
+<h2 id="motivation">1. Motivation</h2>
+<p>Decoding what someone sees from their EEG usually starts with hours of their own labeled recordings. Alljoined-1.6M asked each of its 20 participants for about 8 hours across four sessions, and many image-decoding studies train and test within one person, or pool people without asking what each extra person is worth. For anyone who would actually use such a decoder, the recording time is the cost that matters most.</p>
+<p>People's EEG differs for reasons that have little to do with what they are seeing, such as head shape, cap placement and how each brain is folded under the electrodes. Much of the visual response is still shared, which is one reason decoders trained on several people work at all. In fMRI, hyperalignment maps each person's responses into a common space (Haxby et al., 2011), and in EEG-based brain-computer interfaces, aligning each person's covariance before pooling is a common first step (He &amp; Wu, 2020). These methods raise a practical question that I wanted answered in minutes. If a decoder can borrow 19 other people's recordings, how much of a new person's own recording is it worth, and does aligning the borrowed data change the exchange rate?</p>
+<p>A first run on 5 people suggested that other people's data nearly tripled accuracy at 1 minute and that alignment added a small gain that grew with the budget, but the error bars overlapped. This page repeats the comparison on all 20 people, with several random sets of pictures per budget and budgets up to two hours, so that each claim rests on a paired test across people.</p>
+
+<h2 id="data">2. Data and method</h2>
+<p>Alljoined-1.6M (Xu et al., 2025) recorded 20 adults on a 32-channel Emotiv Flex 2 headset while they watched images from the THINGS database (Hebart et al., 2019), the same 16,740 images used in THINGS-EEG2 (Gifford et al., 2022). Each image was shown for 100 ms followed by a 100 ms blank. The 16,540 training images were each shown 4 to 5 times, and the 200 test images about 80 times each. I loaded the recordings with EEGDash (dataset nm000134) and processed every person the same way.</p>
+<ol>
+  <li>Band-pass 0.5 to 30 Hz, cut 0 to 500 ms after each image onset, keep every fourth sample (256 to 64 Hz), and remove each clip's mean.</li>
+  <li>Average the repeats of each image, which gives one 32 × 33 response per training image and a much cleaner one per test image.</li>
+  <li>Represent each image by its CLIP ViT-B/32 embedding (Radford et al., 2021), scaled to unit length.</li>
+  <li>Z-score each person's EEG features on their own training data, or on the budget's images when only a budget is used.</li>
+</ol>
+<h3>The decoder</h3>
+<p>The decoder is ridge regression from the 1,056 EEG features \(X\) to the embeddings \(Y\),</p>
+\[ \hat W = \left( X^\top X + \alpha I \right)^{-1} X^\top Y . \]
+<p>For a test response \(x\), the prediction \(x \hat W\) is compared with the embeddings of all 200 test images by cosine similarity after centering, and the decoder scores a hit if the true image is among the five most similar. Chance is 5 in 200, or 2.5%. Because the test responses are averages over about 80 repeats, these numbers describe how well a person's averaged response can be read out, and they are higher than single-trial decoding would be.</p>
+<h3>Budgets and the three decoders</h3>
+<p>Each person takes a turn as the new person. Their budget is a random set of training images worth 1, 5, 15, 30, 60 or 120 minutes, at about 75 distinct images per minute (5 images per second, each shown about 4 times). I drew 3 random sets per budget and averaged them within each person. Three decoders are trained for every set.</p>
+<ol>
+  <li><b style="color:var(--own)">Own data.</b> Only the new person's budget.</li>
+  <li><b style="color:var(--oth)">Plus the other 19.</b> The budget plus the full training data of the other 19 people, each z-scored on their own.</li>
+  <li><b style="color:var(--aln)">Plus the other 19, aligned.</b> The same, but each other person's EEG is first mapped onto the new person's.</li>
+</ol>
+<p>The alignment uses only the images in the budget, which both people saw. Let \(A\) be the other person's centered responses to those images and \(B\) the centered difference between the new person's responses and theirs. The map starts from the identity and learns only a ridge-regularized correction,</p>
+\[ R = \left( A^\top A + \lambda I \right)^{-1} A^\top B , \qquad T = I + R , \]
+<p>so the other person's data becomes \(X_{\text{other}} \, T\) plus an offset, with \(\lambda = 1{,}000\). With very little data the correction stays near zero, and the aligned decoder behaves like the unaligned one. In the 5-person pilot, a plain ridge map without the identity anchor did worse than no alignment at 1 and 5 minutes, which is why I use this version.</p>
+<p>Two reference decoders bracket the curves. The <b>0-minute</b> decoder is trained on the other 19 people alone. The <b>full-set</b> decoder is trained on all 16,540 of the new person's training images, about 3.7 hours of viewing. Differences between decoders are tested within person, with a bootstrap 95% interval over the 20 people and a Wilcoxon signed-rank test.</p>
+
+<h2 id="results">3. Results</h2>
+<h3 id="exchange">3.1 Other people's data is worth about 21 minutes of a new person's own</h3>
+<p>With no data from the new person, the decoder trained on the other 19 people reached 12.4% top-5 accuracy, 5 times chance and 67% of what the full-set decoder reached (18.6%). A decoder trained on the new person alone started near chance (4.3% at 1 minute) and reached 11.4% at 15 minutes. It crossed the 0-minute line at about 21 minutes, reading between the measured budgets on a log scale (Figure 1). At 15 minutes, the other people's data with none of the new person's was still better for 11 of 20 people.</p>
+<div class="tbl">
+  <table>
+    <caption><b>Table 1.</b> Top-5 accuracy (%), mean of 20 people. The last column is the gain from alignment, aligned minus unaligned, with its bootstrap 95% interval.</caption>
+    <thead><tr><th>New person's data</th><th class="r">Own data</th><th class="r">Plus other 19</th><th class="r">Plus other 19, aligned</th><th class="r">Gain from alignment</th></tr></thead>
+    <tbody>
+      <tr><td>0 min</td><td class="r"></td><td class="r">12.4</td><td class="r"></td><td class="r"></td></tr>
+      <tr><td>1 min</td><td class="r">4.3</td><td class="r">12.4</td><td class="r">12.6</td><td class="r">+0.2 (−0.3 to +0.7)</td></tr>
+      <tr><td>5 min</td><td class="r">7.7</td><td class="r">12.4</td><td class="r">13.2</td><td class="r">+0.8 (+0.4 to +1.3)</td></tr>
+      <tr><td>15 min</td><td class="r">11.4</td><td class="r">12.9</td><td class="r">13.7</td><td class="r">+0.8 (−0.1 to +1.7)</td></tr>
+      <tr><td>30 min</td><td class="r">13.4</td><td class="r">13.1</td><td class="r">14.9</td><td class="r">+1.8 (+0.9 to +2.6)</td></tr>
+      <tr><td>60 min</td><td class="r">16.0</td><td class="r">12.9</td><td class="r">16.2</td><td class="r">+3.3 (+2.1 to +4.6)</td></tr>
+      <tr><td>120 min</td><td class="r">17.3</td><td class="r">13.5</td><td class="r">18.0</td><td class="r">+4.5 (+3.0 to +5.9)</td></tr>
+      <tr><td>Full set (~220 min)</td><td class="r">18.6</td><td class="r"></td><td class="r"></td><td class="r"></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h3 id="alignment">3.2 Alignment matters more as the new person's data grows</h3>
+<figure>
+  <div class="chart" id="gain"></div>
+  <figcaption><b>Figure 2.</b> Gain from alignment (aligned minus unaligned, percentage points of top-5 accuracy), mean of 20 people with bootstrap 95% intervals. The numbers on the right count the people for whom alignment helped.</figcaption>
+</figure>
+<p>Without alignment, adding the other 19 people's data gave almost the same accuracy at every budget, from 12.4% at 1 minute to 13.5% at 120 minutes. The other people contribute about 314,000 images, so a budget of a few hundred or a few thousand barely moves the decoder. Alignment changes that, because the new person's images are used twice, once as training data and once to fit the map. Its gain was close to zero at 1 minute (+0.2 points), excluded zero from 30 minutes on, and reached +4.5 points at 120 minutes (95% interval 3.0 to 5.9, better for 18 of 20 people). The map needs a few minutes of shared images before it can learn anything about how this person differs from the others.</p>
+<p>Against the new person's own data, the aligned decoder was clearly ahead at 30 minutes (14.9% against 13.4%, +1.5 points, better for 16 of 20 people, p = .008). Thirty minutes with aligned borrowing matched what the new person's own data reached only at about 45 minutes. By 60 minutes the new person's own data has caught up, and the two are no longer clearly different (+0.7 points at 120 minutes, p = .271).</p>
+
+<h3 id="ceiling">3.3 Two hours with alignment comes close to the full set</h3>
+<p>Two hours of the new person's data, aligned with everyone else's, brought the decoder within about a point of the full set, a gap that 20 people cannot tell apart from zero. The aligned decoder reached 18.0% and the new person's own data 17.3%, against 18.6% for the full set (−0.6 points for aligned, 95% interval −1.8 to +0.7, p = .384, better for 8 of 20 people). The curves in Figure 1 are still rising at 120 minutes, so more of the new person's data would probably close the rest of the gap.</p>
+
+<h3 id="people">3.4 People differ far more than decoders do</h3>
+<figure>
+  <div class="chart" id="people" style="max-width: 460px"></div>
+  <figcaption><b>Figure 3.</b> Each dot is one person. The horizontal axis is their full-set decoder and the vertical axis is the decoder trained only on the other 19 people. Dots above the diagonal decoded better from other people's data than from their own 3.7 hours.</figcaption>
+</figure>
+<p>The full-set decoder ranged from 5.5% to 32.0% across people, a much wider spread than any difference between decoders. It was also related to how well the other people's decoder worked for the same person (r = 0.73), so a person who is hard to decode from their own data is usually hard to decode from anyone's.</p>
+<p>Only person 19 decoded better from the other 19 people's data than from their own full set (9.5% against 5.5%). Their own full-set decoder stayed between 5.5% and 8.5% at every ridge setting, so their training recordings seem to carry little that a linear decoder can use. Person 10 shows the opposite problem. With the fixed setting of the first runs their own full-set decoder (10.0%) also lost to the other people's, but their data needs far less regularization than anyone else's. When I scored their full set on the test pictures at each setting, the lightest one (α = 30) gave 22.0%, well above the group average. The setting chosen from the other 19 people is heavier, so on this page they get 14.5%. One setting for everyone, or one borrowed from everyone else, can hide a person whose data behaves differently.</p>
+
+<h3 id="ridge">3.5 Choosing the ridge setting on training data only</h3>
+
+<p>The first two runs used one ridge setting (α = 3,000) for every person and every budget. To make sure no number on this page rests on a setting tuned to the test pictures, every decoder was then scored at nine settings from 30 to 300,000, and each person was given the setting that worked best on average for the other 19 people at the same budget and setup. A person's own test pictures never choose their own setting, and every number above uses this choice, with 3 random sets of pictures per budget.</p>
+<p>An earlier attempt chose α by 5-fold cross-validation inside each budget. It worked for the own-data decoder, where it put the crossing at 26 minutes, but it leaked for the aligned decoder. The alignment map had been fit on all of the budget's images, including the fold used to score each setting, so cross-validation favored too little regularization. Choosing from the other people avoids that.</p>
+<div class="tbl">
+  <table>
+    <caption><b>Table 2.</b> The fixed setting against the setting chosen from the other 19 people, on the same pictures (top-5 %, mean of 20 people).</caption>
+    <thead><tr><th></th><th class="r">α = 3,000</th><th class="r">α from the other 19</th></tr></thead>
+    <tbody>
+      <tr><td>Other 19 people, 0 min of own data</td><td class="r">12.5%</td><td class="r">12.4%</td></tr>
+      <tr><td>Own data, 15 min</td><td class="r">10.1%</td><td class="r">11.4%</td></tr>
+      <tr><td>Aligned, 30 min</td><td class="r">15.0%</td><td class="r">14.9%</td></tr>
+      <tr><td>Aligned, 120 min</td><td class="r">17.9%</td><td class="r">18.0%</td></tr>
+      <tr><td>Full own training set</td><td class="r">19.2%</td><td class="r">18.6%</td></tr>
+      <tr><td>Minutes of own data to match 0 min of others</td><td class="r">29</td><td class="r">21</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>The three decoders differ in how much the setting matters. The own-data decoder wants light regularization (best near α = 300 at 15 minutes) and loses a lot when it gets too much. The unaligned decoder does best near α = 30,000. The aligned decoder is nearly flat, scoring 15.0% at 30 minutes for every α from 30 to 3,000, probably because the other people's data already regularizes it. Across the three ways of choosing α, the point where the new person's own data catches up moved between 21 and 29 minutes, so I read the exchange rate as roughly 20 to 30 minutes and treat any single figure as approximate.</p>
+
+<h2 id="next">4. Next steps</h2>
+<ol>
+  <li><b>Calibrate without labels.</b> The map in section 2 needs the new person to view known images. Aligning each person's EEG covariance (He &amp; Wu, 2020) needs no labels at all, so a new person could calibrate by watching anything. The question is how much of the alignment gain survives.</li>
+  <li><b>Use one sitting.</b> The budgets here are random images drawn from four sessions. A real calibration is one continuous block, so the next run should draw each budget from a single session and test on another.</li>
+  <li><b>Swap the decoder.</b> Ridge regression is the simplest readout. A contrastive EEG encoder such as NICE (Song et al., 2024) is much stronger on THINGS-EEG2, and it would show whether an exchange rate of roughly 21 to 29 minutes holds when the decoder can learn more from each person.</li>
+  <li><b>Decode single trials.</b> The test responses are averages of about 80 repeats. Repeating the analysis on single trials would show what a new person gets from one viewing, which is what a real-time system would see.</li>
+  <li><b>Explain the hard cases.</b> Relating each person's accuracy to measures of recording quality would show whether the people who decode poorly from their own data, like person 19, have noisy recordings or responses that genuinely differ from everyone else's.</li>
+</ol>
+
+<h2 id="limitations">5. Limitations</h2>
+<ul>
+  <li><b>Averaged test responses.</b> Each test image's response is an average of about 80 repeats, so these accuracies are far above what single-trial decoding would give. The comparisons between decoders are fair because every decoder sees the same test responses.</li>
+  <li><b>Minutes are viewing time.</b> A minute here means about 75 distinct training images at the dataset's pace, each averaged over its repeats, and it leaves out setup, breaks and test blocks.</li>
+  <li><b>Budgets cross sessions.</b> Random images were drawn from all four sessions, so session-to-session drift, which a real calibration would face, is mixed into every budget.</li>
+  <li><b>Shared images.</b> Alignment uses images that both the new person and each other person saw. In this dataset everyone saw the same training images, which a real system would have to arrange on purpose.</li>
+  <li><b>The crossing point is interpolated.</b> The 21-minute figure is read between the measured budgets of 15 and 30 minutes on a log scale.</li>
+  <li><b>The exchange rate depends on the ridge setting.</b> With a fixed setting, with cross-validation inside each budget and with the setting chosen from the other people, the crossing point fell between 21 and 29 minutes.</li>
+  <li><b>One dataset, one headset, linear models.</b> All 20 people come from one study with one consumer device, and both the decoder and the alignment are linear.</li>
+</ul>
+
+<h2 id="references">References</h2>
+<ol class="refs">
+  <li>Xu, Bruzadin Nunes, Jiang, Ryther, Pringle, Scotti, Delorme &amp; Kneeland (2025). <a href="https://arxiv.org/abs/2508.18571" target="_blank" rel="noopener noreferrer">Alljoined-1.6M: A million-trial EEG-image dataset for evaluating affordable brain-computer interfaces</a>. arXiv.</li>
+  <li>Hebart, Dickter, Kidder, Kwok, Corriveau, Van Wicklin &amp; Baker (2019). <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6793944" target="_blank" rel="noopener noreferrer">THINGS: A database of 1,854 object concepts and more than 26,000 naturalistic object images</a>. PLOS ONE.</li>
+  <li>Gifford, Dwivedi, Roig &amp; Cichy (2022). <a href="https://www.biorxiv.org/content/10.1101/2022.03.15.484473v1" target="_blank" rel="noopener noreferrer">A large and rich EEG dataset for modeling human visual object recognition</a>. NeuroImage.</li>
+  <li>Radford et al. (2021). <a href="https://arxiv.org/abs/2103.00020" target="_blank" rel="noopener noreferrer">Learning transferable visual models from natural language supervision</a>. ICML.</li>
+  <li>Haxby, Guntupalli, Connolly, Halchenko, Conroy, Gobbini, Hanke &amp; Ramadge (2011). <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3201764" target="_blank" rel="noopener noreferrer">A common, high-dimensional model of the representational space in human ventral temporal cortex</a>. Neuron.</li>
+  <li>He &amp; Wu (2020). <a href="https://arxiv.org/abs/1808.05464" target="_blank" rel="noopener noreferrer">Transfer learning for brain-computer interfaces: A Euclidean space data alignment approach</a>. IEEE Transactions on Biomedical Engineering.</li>
+  <li>Song et al. (2024). <a href="https://arxiv.org/abs/2308.13234" target="_blank" rel="noopener noreferrer">Decoding natural images from EEG for object recognition</a>. ICLR.</li>
+</ol>
+</main>
+
+<footer>
+  <p>Data from Alljoined-1.6M (CC BY-NC-ND 4.0), loaded through EEGDash. The data are not redistributed here. The notebooks that produce every number on this page are in the <a href="https://github.com/selinmutlu06/eeg-new-person-decoding" target="_blank" rel="noopener noreferrer">repository</a>.</p>
+</footer>
+</div>
+
+<div class="tip" id="tip" role="status" aria-live="polite"></div>
+
+<script>
+const D = {"curves": {"own": [[1, 4.3, 0.29], [5, 7.66, 0.7], [15, 11.41, 1.17], [30, 13.36, 1.18], [60, 15.97, 1.3], [120, 17.31, 1.45]], "oth": [[1, 12.36, 0.7], [5, 12.35, 0.72], [15, 12.88, 0.68], [30, 13.1, 0.71], [60, 12.93, 0.7], [120, 13.48, 0.64]], "aln": [[1, 12.55, 0.82], [5, 13.18, 0.77], [15, 13.66, 0.94], [30, 14.88, 0.96], [60, 16.25, 1.03], [120, 17.96, 1.12]]}, "zero": [12.38, 0.78], "full": [18.58, 1.47], "cross": 21.2, "gain": [[1, 0.19, -0.31, 0.68, 11], [5, 0.82, 0.35, 1.27, 16], [15, 0.78, -0.1, 1.68, 14], [30, 1.78, 0.9, 2.65, 17], [60, 3.32, 2.05, 4.57, 17], [120, 4.48, 3.03, 5.91, 18]], "people": [["01", 14.0, 12.5, 13.0], ["02", 32.0, 16.5, 21.8], ["03", 24.5, 16.5, 16.3], ["04", 15.0, 13.0, 7.8], ["05", 21.5, 9.5, 14.7], ["06", 20.5, 17.0, 17.7], ["07", 14.0, 8.5, 9.7], ["08", 20.0, 10.5, 11.7], ["09", 10.5, 7.5, 6.5], ["10", 14.5, 13.0, 6.7], ["11", 16.0, 12.5, 6.7], ["12", 25.5, 13.0, 12.5], ["13", 19.5, 13.0, 8.8], ["14", 23.5, 15.5, 17.8], ["15", 19.0, 12.5, 7.0], ["16", 11.0, 4.0, 2.8], ["17", 13.0, 10.5, 9.7], ["18", 25.0, 16.5, 16.8], ["19", 5.5, 9.5, 4.2], ["20", 27.0, 16.0, 16.0]], "n": 20};
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function txt(parent, x, y, s, attrs = {}) {
+  const t = el("text", Object.assign({ x, y }, attrs), parent);
+  t.textContent = s;
+  return t;
+}
+function svgRoot(host, w, h, label) {
+  host.innerHTML = "";
+  return el("svg", { viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": label }, host);
+}
+const lin = (d0, d1, r0, r1) => v => r0 + (v - d0) / (d1 - d0) * (r1 - r0);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const tip = document.getElementById("tip");
+function hover(node, html) {
+  node.addEventListener("pointermove", e => {
+    tip.innerHTML = html; tip.classList.add("on");
+    const r = tip.getBoundingClientRect();
+    let x = e.clientX + 12, y = e.clientY + 12;
+    if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 12;
+    if (y + r.height > innerHeight - 8) y = e.clientY - r.height - 12;
+    tip.style.left = x + "px"; tip.style.top = y + "px";
+  });
+  node.addEventListener("pointerleave", () => tip.classList.remove("on"));
+}
+addEventListener("scroll", () => tip.classList.remove("on"), { passive: true });
+const f2 = v => (v < 0 ? "−" : "") + Math.abs(v).toFixed(2);
+const fg = (node, v) => { node.style.fill = v; return node; };
+const sk = (node, v) => { node.style.stroke = v; return node; };
+
+
+
+const COL = { own: "var(--own)", oth: "var(--oth)", aln: "var(--aln)" };
+const NAME = { own: "new person's own data", oth: "plus the other 19", aln: "plus the other 19, aligned" };
+
+/* Figure 1: accuracy against minutes */
+(function curve() {
+  const W = 700, H = 380, L = 52, Rm = 150, T = 18, B = 44;
+  const svg = svgRoot(document.getElementById("curve"), W, H, "Top-5 accuracy against minutes of the new person's data for three decoders");
+  const lx = lin(Math.log(1), Math.log(120), L, W - Rm), x = m => lx(Math.log(m));
+  const ymax = Math.ceil((D.full[0] + 2) / 5) * 5, y = lin(0, ymax, H - B, T);
+  for (let v = 0; v <= ymax; v += 5) {
+    sk(el("line", { x1: L, x2: W - Rm, y1: y(v), y2: y(v) }, svg), "var(--grid)");
+    txt(svg, L - 8, y(v) + 4, v, { "text-anchor": "end", "font-size": 12 });
+  }
+  [1, 5, 15, 30, 60, 120].forEach(m => txt(svg, x(m), H - B + 18, m, { "text-anchor": "middle", "font-size": 12 }));
+  sk(el("line", { x1: L, x2: W - Rm, y1: H - B, y2: H - B }, svg), "var(--fg)");
+  txt(svg, (L + W - Rm) / 2, H - 6, "Minutes of labeled EEG from the new person", { "text-anchor": "middle", "font-size": 12.5 });
+  txt(svg, 14, (T + H - B) / 2, "Top-5 accuracy (%)", { "text-anchor": "middle", "font-size": 12.5, transform: `rotate(-90 14 ${(T + H - B) / 2})` });
+  const ref = (v, dash, label, col) => {
+    sk(el("line", { x1: L, x2: W - Rm, y1: y(v), y2: y(v), "stroke-width": 1.5, "stroke-dasharray": dash }, svg), col);
+    fg(txt(svg, W - Rm + 8, y(v) + 4, label, { "font-size": 12 }), "var(--fg)");
+  };
+  ref(D.full[0], "6 4", `full set, ${D.full[0].toFixed(1)}%`, "var(--fg)");
+  ref(D.zero[0], "2 3", `others only, ${D.zero[0].toFixed(1)}%`, "var(--oth)");
+  ref(2.5, "3 3", "chance, 2.5%", "var(--faint)");
+  ["own", "oth", "aln"].forEach(k => {
+    const c = D.curves[k];
+    const band = c.map(([m, v, s]) => `${x(m)},${y(v + s)}`).concat(c.slice().reverse().map(([m, v, s]) => `${x(m)},${y(v - s)}`)).join(" ");
+    const b = el("polygon", { points: band }, svg); fg(b, COL[k]); b.style.opacity = 0.12;
+    const p = el("polyline", { points: c.map(([m, v]) => `${x(m)},${y(v)}`).join(" "), fill: "none", "stroke-width": 2.2 }, svg); sk(p, COL[k]);
+    c.forEach(([m, v, s]) => {
+      const d = el("circle", { cx: x(m), cy: y(v), r: 4.5, "stroke-width": 1.5 }, svg); fg(d, COL[k]); sk(d, "var(--bg)");
+      hover(el("circle", { cx: x(m), cy: y(v), r: 12, fill: "transparent" }, svg), `${NAME[k]}<br>${m} min: ${v.toFixed(1)}% ± ${s.toFixed(1)}`);
+    });
+  });
+  if (D.cross) {
+    const cx = x(D.cross), cy = y(D.zero[0]);
+    sk(el("line", { x1: cx, x2: cx, y1: cy, y2: H - B, "stroke-dasharray": "2 3" }, svg), "var(--muted)");
+    txt(svg, cx + 6, H - B - 8, `~${Math.round(D.cross)} min`, { "font-size": 12 });
+  }
+})();
+
+/* Figure 2: gain from alignment */
+(function gain() {
+  const W = 700, row = 30, L = 90, Rm = 70, T = 14, B = 40, H = T + D.gain.length * row + B;
+  const svg = svgRoot(document.getElementById("gain"), W, H, "Gain from alignment at each budget with 95% intervals");
+  const lo = Math.min(-1, ...D.gain.map(g => g[2])), hi = Math.max(1, ...D.gain.map(g => g[3]));
+  const x = lin(Math.floor(lo), Math.ceil(hi), L, W - Rm);
+  for (let v = Math.floor(lo); v <= Math.ceil(hi); v += 1) {
+    sk(el("line", { x1: x(v), x2: x(v), y1: T, y2: H - B }, svg), v === 0 ? "var(--fg)" : "var(--grid)");
+    txt(svg, x(v), H - B + 17, (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v), { "text-anchor": "middle", "font-size": 12 });
+  }
+  txt(svg, (L + W - Rm) / 2, H - 6, "Aligned minus unaligned (points of top-5 accuracy)", { "text-anchor": "middle", "font-size": 12.5 });
+  D.gain.forEach(([m, g, l, h, nb], i) => {
+    const yy = T + row / 2 + i * row, G = el("g", {}, svg);
+    fg(txt(G, L - 12, yy + 4, `${m} min`, { "text-anchor": "end", "font-size": 13.5 }), "var(--fg)");
+    sk(el("line", { x1: x(l), x2: x(h), y1: yy, y2: yy, "stroke-width": 1.8 }, G), "var(--aln)");
+    fg(el("circle", { cx: x(g), cy: yy, r: 5.5 }, G), "var(--aln)");
+    fg(txt(G, W - Rm + 14, yy + 4, `${nb} / ${D.n}`, { "font-size": 12.5 }), "var(--fg)");
+    hover(el("rect", { x: 0, y: yy - row / 2, width: W, height: row, fill: "transparent" }, G), `${m} min<br>gain ${g.toFixed(1)} points (${l.toFixed(1)} to ${h.toFixed(1)})<br>better for ${nb} of ${D.n} people`);
+  });
+})();
+
+/* Figure 3: each person, full set vs. others only */
+(function people() {
+  const W = 460, H = 420, L = 52, Rm = 16, T = 14, B = 46;
+  const svg = svgRoot(document.getElementById("people"), W, H, "Each person's full-set decoder against the decoder trained only on other people");
+  const top = Math.ceil(Math.max(...D.people.map(p => Math.max(p[1], p[2]))) / 5) * 5;
+  const x = lin(0, top, L, W - Rm), y = lin(0, top, H - B, T);
+  for (let v = 0; v <= top; v += 5) {
+    sk(el("line", { x1: x(v), x2: x(v), y1: T, y2: H - B }, svg), "var(--grid)");
+    sk(el("line", { x1: L, x2: W - Rm, y1: y(v), y2: y(v) }, svg), "var(--grid)");
+    txt(svg, x(v), H - B + 17, v, { "text-anchor": "middle", "font-size": 12 });
+    txt(svg, L - 8, y(v) + 4, v, { "text-anchor": "end", "font-size": 12 });
+  }
+  sk(el("line", { x1: x(0), y1: y(0), x2: x(top), y2: y(top), "stroke-dasharray": "5 4" }, svg), "var(--muted)");
+  txt(svg, (L + W - Rm) / 2, H - 8, "Own full set, top-5 (%)", { "text-anchor": "middle", "font-size": 12.5 });
+  txt(svg, 14, (T + H - B) / 2, "Other 19 people only, top-5 (%)", { "text-anchor": "middle", "font-size": 12.5, transform: `rotate(-90 14 ${(T + H - B) / 2})` });
+  D.people.forEach(([p, f, z, o15]) => {
+    const above = z > f, d = el("circle", { cx: x(f), cy: y(z), r: 5.5, "stroke-width": 1.5 }, svg);
+    fg(d, above ? "var(--oth)" : "var(--fg)"); sk(d, "var(--bg)");
+    if (above) fg(txt(svg, x(f) - 9, y(z) + 4, `person ${p}`, { "font-size": 12, "text-anchor": "end" }), "var(--fg)");
+    hover(el("circle", { cx: x(f), cy: y(z), r: 11, fill: "transparent" }, svg), `person ${p}<br>own full set ${f.toFixed(1)}%<br>others only ${z.toFixed(1)}%<br>own 15 min ${o15.toFixed(1)}%`);
+  });
+})();
+</script>
+
+</body>
+</html>
