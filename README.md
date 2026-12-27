@@ -25,6 +25,7 @@ Top-5 accuracy (%), mean of 20 people, 3 random sets of pictures per budget. Det
 
 ```
 index.html                                     project page (served by GitHub Pages)
+notebooks/alljoined_20_people.ipynb            downloads all 20 people, 0, 1, 5 and 15 minute budgets with a fixed ridge setting
 notebooks/alljoined_20_people_longer.ipynb     30, 60 and 120 minute budgets with a fixed ridge setting, and checks on persons 10, 16 and 19
 notebooks/alljoined_20_people_fair_alpha.ipynb ridge setting chosen by cross-validation inside each budget (the earlier attempt described in section 3.5)
 notebooks/alljoined_20_people_lopo_alpha.ipynb ridge setting chosen from the other 19 people; every number on the page
@@ -32,6 +33,6 @@ notebooks/alljoined_20_people_lopo_alpha.ipynb ridge setting chosen from the oth
 
 ## Reproduce
 
-The notebooks run in Google Colab on a normal CPU runtime and read the averaged EEG files (`avg-XX.npz`) and CLIP embeddings (`clip.npz`) from `MyDrive/alljoined`. Those files are made by the download and preprocessing steps in [alljoined-new-person-decoding](https://github.com/selinmutlu06/alljoined-new-person-decoding), the earlier 5-person version of this project. Each notebook saves its progress after every person, so it can be rerun from the top after a disconnect.
+The notebooks run in Google Colab on a normal CPU runtime and read the averaged EEG files (`avg-XX.npz`) and CLIP embeddings (`clip.npz`) from `MyDrive/alljoined`. `alljoined_20_people.ipynb` downloads and preprocesses the 20 people, and `clip.npz` comes from the CLIP cells in [alljoined-new-person-decoding](https://github.com/selinmutlu06/alljoined-new-person-decoding), the earlier 5-person version of this project. Run `alljoined_20_people.ipynb` first, then the longer, fair-alpha and leave-one-person-out notebooks in that order. Each notebook saves its progress after every person, so it can be rerun from the top after a disconnect.
 
 Data from Alljoined-1.6M (CC BY-NC-ND 4.0), loaded through [EEGDash](https://github.com/sccn/EEGDash). The EEG and pictures are not redistributed here.
